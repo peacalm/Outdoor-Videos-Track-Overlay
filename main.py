@@ -98,7 +98,7 @@ def main(input_dir='input', output_dir='output', workers=None, filename_patterns
         return
 
     # 准备视频进程池参数
-    pool_args = []
+    video_args = []
     failed_videos = []
     for video_file in video_files:
         input_video = os.path.join(input_dir, video_file)
@@ -111,7 +111,7 @@ def main(input_dir='input', output_dir='output', workers=None, filename_patterns
             failed_videos.append(video_file)
             continue
         output_video = os.path.join(output_dir, output_filename)
-        pool_args.append((input_video, video_time, output_video, track_data))
+        video_args.append((input_video, video_time, output_video, track_data))
 
     if failed_videos:
         print(f"未成功提取 {len(failed_videos)} 个视频的创建时间:")
@@ -119,10 +119,11 @@ def main(input_dir='input', output_dir='output', workers=None, filename_patterns
             print(f"  {video_file}")
 
     # 使用多进程处理视频
-    if pool_args:
-        print(f"开始并发处理 {len(pool_args)} 个视频（并发度: {workers}）")
-        with multiprocessing.Pool(processes=workers) as pool:
-            video_results = pool.map(process_video, pool_args)
+    if video_args:
+        video_workers = min(workers, len(video_args))
+        print(f"开始并发处理 {len(video_args)} 个视频（并发度: {video_workers}）")
+        with multiprocessing.Pool(processes=video_workers) as pool:
+            video_results = pool.map(process_video, video_args)
 
         print("\n视频处理结果:")
         for result in video_results:
@@ -162,7 +163,7 @@ def main(input_dir='input', output_dir='output', workers=None, filename_patterns
         for result in image_results:
             print(result)
 
-    if not pool_args and not image_args:
+    if not video_args and not image_args:
         print("所有视频/图片创建时间提取失败，无法继续处理")
 
 
