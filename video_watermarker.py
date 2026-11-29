@@ -286,15 +286,13 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     info1_watermark_height = int(40 * scale)
     info1_watermark_width = watermark_width * 2
     info1_watermark_x = width - info1_watermark_width - right_border_width
-    info1_watermark_y = height - info1_watermark_height - int(20 * scale)
+    info1_watermark_y = height - info1_watermark_height - int(20 * scale)  # 底边界
 
-    # info2 水印（配速、坡度、心率）
     info2_watermark_height = int(40 * scale)
     info2_watermark_width = watermark_width * 2
     info2_watermark_x = width - info2_watermark_width - right_border_width
     info2_watermark_y = info1_watermark_y - info2_watermark_height
 
-    # info3 水印（距离、爬升、累计用时）
     info3_watermark_height = int(40 * scale)
     info3_watermark_width = watermark_width * 2
     info3_watermark_x = info2_watermark_x
@@ -416,19 +414,20 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     cv2.circle(elevation_watermark, (current_x, current_y), marker_radius, (0, 0, 255, 200), -1)
     cv2.circle(elevation_watermark, (current_x, current_y), marker_radius_inner, (255, 255, 255, 200), -1)
 
-    # 创建三行信息水印
+    # 创建 info1 水印图层（经纬度和时间）
     info1_watermark = np.zeros((info1_watermark_height, info1_watermark_width, 4), dtype=np.uint8)
     info1_watermark[:, :, 3] = 0
 
+    # 创建 info2 水印图层（海拔、配速、坡度和心率）
     info2_watermark = np.zeros((info2_watermark_height, info2_watermark_width, 4), dtype=np.uint8)
     info2_watermark[:, :, 3] = 0
 
+    # 创建 info3 水印图层（距离、爬升和用时）
     info3_watermark = np.zeros((info3_watermark_height, info3_watermark_width, 4), dtype=np.uint8)
     info3_watermark[:, :, 3] = 0
 
-    # info1（最底下一行）：经度、纬度、海拔高度、时间
-    video_time_str = (current_time + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M")
-    info1_str = f"经度{video_lon:.5f} 纬度{video_lat:.5f} 海拔{elevation:.0f}m  {video_time_str}"
+    # current_time 是 UTC，转换为北京时间
+    current_time_str = (current_time + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M")
 
     # 更详细的当前运行信息：坡度、配速、累计用时 - 显示在下面一行
     # 累计用时格式化为 H:MM:SS / MM:SS
@@ -443,11 +442,20 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     # 配速格式化为 M'SS"（0 表示无有效数据）
     last_1km_pace_str = format_pace(last_1km_pace_min_per_km)
 
-    info2_str = f"配速{last_1km_pace_str}/km 坡度{grade_degree:.0f}°"
+    if video_lon >= 0:
+        lon_str = f"东经{abs(video_lon):.5f}"
+    else:
+        lon_str = f"西经{abs(video_lon):.5f}"
+    if video_lat >= 0:
+        lat_str = f"北纬{abs(video_lat):.5f}"
+    else:
+        lat_str = f"南纬{abs(video_lat):.5f}"
+    info1_str = f"{lon_str} {lat_str} {current_time_str}"
+
+    info2_str = f"海拔{elevation:.0f}m 配速{last_1km_pace_str}/km 坡度{grade_degree:.0f}°"
     if heart_rate is not None:
         info2_str += f" 心率{heart_rate:.0f}bpm"
 
-    # info3（最上面一行）：距离、爬升、累计用时
     info3_str = f"距离{distance_km:.1f}km 爬升{elevation_gain:.0f}m 用时{duration_str}"
 
     # 字体大小（随缩放）
@@ -457,29 +465,29 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     text_margin = max(1, int(10 * scale))
 
     # 计算文本宽度高度，使文字右对齐
+    (info1_width, info1_height), _ = _get_chinese_text_size(info1_str, CHINESE_FONT_PATH, font_size, font_thickness)
+    info1_x = info1_watermark_width - info1_width - text_margin
+    info1_y = (info1_watermark_height + info1_height) // 2
     (info2_width, info2_height), _ = _get_chinese_text_size(info2_str, CHINESE_FONT_PATH, font_size, font_thickness)
     info2_x = info2_watermark_width - info2_width - text_margin
     info2_y = (info2_watermark_height + info2_height) // 2
     (info3_width, info3_height), _ = _get_chinese_text_size(info3_str, CHINESE_FONT_PATH, font_size, font_thickness)
     info3_x = info3_watermark_width - info3_width - text_margin
     info3_y = (info3_watermark_height + info3_height) // 2
-    (info1_width, info1_height), _ = _get_chinese_text_size(info1_str, CHINESE_FONT_PATH, font_size, font_thickness)
-    info1_x = info1_watermark_width - info1_width - text_margin
-    info1_y = (info1_watermark_height + info1_height) // 2
 
-    # 绘制详细运行信息文字（带白色边框）
+    # 绘制距离、爬升和用时（带白色边框）
     _put_text_with_border(
         info3_watermark, info3_str, (info3_x, info3_y),
         cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 0, 200), (255, 255, 255, 255), font_thickness
     )
 
-    # 绘制信息文字（带白色边框）
+    # 绘制海拔、配速、坡度和心率（带白色边框）
     _put_text_with_border(
         info2_watermark, info2_str, (info2_x, info2_y),
         cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 0, 200), (255, 255, 255, 255), font_thickness
     )
 
-    # 绘制时间文字（带白色边框）
+    # 绘制经纬度和时间（带白色边框）
     _put_text_with_border(
         info1_watermark, info1_str, (info1_x, info1_y),
         cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 0, 255), (255, 255, 255, 255), font_thickness
@@ -492,21 +500,21 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
             (1 - watermark[:, :, 3]/255.0) + \
             watermark[:, :, c] * (watermark[:, :, 3]/255.0)
 
-    # 将配速、坡度、心率水印叠加到帧上
+    # 将海拔、配速、坡度和心率水印叠加到帧上
     for c in range(0, 3):
         frame[info2_watermark_y:info2_watermark_y+info2_watermark_height, info2_watermark_x:info2_watermark_x+info2_watermark_width, c] = \
             frame[info2_watermark_y:info2_watermark_y+info2_watermark_height, info2_watermark_x:info2_watermark_x+info2_watermark_width, c] * \
             (1 - info2_watermark[:, :, 3]/255.0) + \
             info2_watermark[:, :, c] * (info2_watermark[:, :, 3]/255.0)
 
-    # 将距离、爬升、累计用时水印叠加到帧上
+    # 将距离、爬升和用时水印叠加到帧上
     for c in range(0, 3):
         frame[info3_watermark_y:info3_watermark_y+info3_watermark_height, info3_watermark_x:info3_watermark_x+info3_watermark_width, c] = \
             frame[info3_watermark_y:info3_watermark_y+info3_watermark_height, info3_watermark_x:info3_watermark_x+info3_watermark_width, c] * \
             (1 - info3_watermark[:, :, 3]/255.0) + \
             info3_watermark[:, :, c] * (info3_watermark[:, :, 3]/255.0)
 
-    # 将经纬度、海拔、时间水印叠加到帧上
+    # 将经纬度和时间水印叠加到帧上
     for c in range(0, 3):
         frame[info1_watermark_y:info1_watermark_y+info1_watermark_height, info1_watermark_x:info1_watermark_x+info1_watermark_width, c] = \
             frame[info1_watermark_y:info1_watermark_y+info1_watermark_height, info1_watermark_x:info1_watermark_x+info1_watermark_width, c] * \
