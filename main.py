@@ -151,10 +151,12 @@ def main(input_dir='input', output_dir='output', workers=None, filename_patterns
         for image_file in failed_images:
             print(f"  {image_file}")
 
-    # 处理图片（单帧，串行处理即可）
+    # 使用多进程并发处理图片
     if image_args:
-        print(f"开始处理 {len(image_args)} 个图片")
-        image_results = [process_image(args) for args in image_args]
+        image_workers = min(workers, len(image_args))
+        print(f"开始并发处理 {len(image_args)} 个图片（进程数: {image_workers}）")
+        with multiprocessing.Pool(processes=image_workers) as pool:
+            image_results = pool.map(process_image, image_args)
 
         print("\n图片处理结果:")
         for result in image_results:
@@ -178,7 +180,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "-w", "--workers", type=int, default=multiprocessing.cpu_count(),
-        help="并发处理视频的并发度，默认: CPU 核心数 (%d)" % multiprocessing.cpu_count(),
+        help="并发处理视频和图片的并发度，默认: CPU 核心数 (%d)" % multiprocessing.cpu_count(),
     )
     default_patterns = ['VID_%Y%m%d_%H%M%S', 'IMG_%Y%m%d_%H%M%S', 'picture_%Y_%m_%d_%H_%M_%S']
     parser.add_argument(
