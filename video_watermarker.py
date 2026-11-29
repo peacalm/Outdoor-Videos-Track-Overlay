@@ -453,10 +453,8 @@ def add_video_watermark(input_video, video_time, output_video, track_data):
         info3_watermark = np.zeros((info3_watermark_height, info3_watermark_width, 4), dtype=np.uint8)
         info3_watermark[:,:,3] = 0
 
-        # info1（最底下一行）：经度、纬度、海拔高度、时间
         # video_current_frame_time是UTC，转换为北京时间
         video_time_str = (video_current_frame_time + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M")
-        info1_str = f"经度{video_lon:.5f} 纬度{video_lat:.5f} 海拔{elevation:.0f}m  {video_time_str}"
 
         # 更详细的当前运行信息：坡度、配速、累计用时 - 显示在下面一行
         # 累计用时格式化为 H:MM:SS / MM:SS
@@ -471,14 +469,24 @@ def add_video_watermark(input_video, video_time, output_video, track_data):
         # 配速格式化为 M'SS"（0 表示无有效数据）
         # pace_str = format_pace(pace_min_per_km)
         last_1km_pace_str = format_pace(last_1km_pace_min_per_km)
+
+        # info1（最底下一行）：经度、纬度、海拔高度、时间
+        if video_lon >= 0:
+            lon_str = f"东经{abs(video_lon):.5f}"
+        else:
+            lon_str = f"西经{abs(video_lon):.5f}"
+        if video_lat >= 0:
+            lat_str = f"北纬{abs(video_lat):.5f}"
+        else:
+            lat_str = f"南纬{abs(video_lat):.5f}"
+        info1_str = f"{lon_str} {lat_str} {video_time_str}"
         
-        info2_str = f"配速{last_1km_pace_str}/km 坡度{grade_degree:.0f}°"
+        info2_str = f"海拔{elevation:.0f}m 配速{last_1km_pace_str}/km 坡度{grade_degree:.0f}°"
         if heart_rate is not None:
             info2_str += f" 心率{heart_rate:.0f}bpm"
         
         # 里程、爬升、海拔高度 - 显示在上面一行
-        info3_str = f"距离{distance_km:.1f}km 爬升{elevation_gain:.0f}m"
-        info3_str += f" 用时{duration_str}"
+        info3_str = f"距离{distance_km:.1f}km 爬升{elevation_gain:.0f}m 用时{duration_str}"
 
         # 字体大小
         font_scale = 0.8
