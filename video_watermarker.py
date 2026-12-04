@@ -95,6 +95,19 @@ def calculate_bounds(points):
     return min_lon, max_lon, min_lat, max_lat
 
 
+def format_duration(seconds):
+    """把秒数格式化为 HH:MM:SS。"""
+    total = int(round(seconds))
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
+    if h >= 24:
+        d = h // 24
+        h %= 24
+        return f"{d}d {h:02d}:{m:02d}:{s:02d}"
+    else:
+        return f"{h:02d}:{m:02d}:{s:02d}"
+
+
 def format_pace(pace_min_per_km):
     """将配速（min/km，float）格式化为可视化字符串 M'SS"。
 
@@ -207,19 +220,19 @@ def _get_chinese_text_size(text, font_path, font_size, thickness=0):
     return (width, height), baseline
 
 
-def _put_text_with_border(img, text, org, font, font_scale, text_color, border_color, thickness):
+def _put_text_with_border(img, text, org, font, font_size, text_color, border_color, thickness):
     """
     支持中文的带边框文字绘制函数
     org: 左下角坐标（与 cv2.putText 保持一致）
+    font_size: 字体大小（像素）
     """
     pil_img = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGRA2RGBA))
     draw = ImageDraw.Draw(pil_img)
-    font_size = int(font_scale * 30)
     try:
-        pil_font = ImageFont.truetype(CHINESE_FONT_PATH, font_size, index=CHINESE_FONT_INDEX)
+        pil_font = ImageFont.truetype(CHINESE_FONT_PATH, int(font_size), index=CHINESE_FONT_INDEX)
     except:
         print(f"加载中文字体失败，使用兜底字体: {DEFAULT_CHINESE_FONT_PATH}")
-        pil_font = ImageFont.truetype(DEFAULT_CHINESE_FONT_PATH, font_size)
+        pil_font = ImageFont.truetype(DEFAULT_CHINESE_FONT_PATH, int(font_size))
 
     # 🔧 关键修正：将左下角坐标转换为左上角坐标
     x_bottom, y_bottom = org  # 左下角坐标（基线位置）
@@ -429,19 +442,14 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     # current_time 是 UTC，转换为北京时间
     current_time_str = (current_time + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M")
 
-    # 更详细的当前运行信息：坡度、配速、累计用时 - 显示在下面一行
-    # 累计用时格式化为 H:MM:SS / MM:SS
+    # 累计用时，格式化为 HH:MM:SS（超过 24 小时带天数）
     total_sec = int(round(cumulative_duration_s))
-    h, rem = divmod(total_sec, 3600)
-    m, s = divmod(rem, 60)
-    if h > 0:
-        duration_str = f"{h}:{m:02d}:{s:02d}"
-    else:
-        duration_str = f"{m:02d}:{s:02d}"
+    duration_str = format_duration(total_sec)
 
-    # 配速格式化为 M'SS"（0 表示无有效数据）
+    # 最近 1km 配速，格式化为 M'SS"（无有效数据时为 --'--"）
     last_1km_pace_str = format_pace(last_1km_pace_min_per_km)
 
+    # 经纬度按东/西经、南/北纬格式化
     if video_lon >= 0:
         lon_str = f"东经{abs(video_lon):.5f}"
     else:
@@ -450,18 +458,21 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
         lat_str = f"北纬{abs(video_lat):.5f}"
     else:
         lat_str = f"南纬{abs(video_lat):.5f}"
+
+    # info1：经纬度 + 北京时间
     info1_str = f"{lon_str} {lat_str} {current_time_str}"
 
+    # info2：海拔、配速、坡度，有心率数据时追加心率
     info2_str = f"海拔{elevation:.0f}m 配速{last_1km_pace_str}/km 坡度{grade_degree:.0f}°"
     if heart_rate is not None:
         info2_str += f" 心率{heart_rate:.0f}bpm"
 
+    # info3：距离、爬升、用时
     info3_str = f"距离{distance_km:.1f}km 爬升{elevation_gain:.0f}m 用时{duration_str}"
 
-    # 字体大小（随缩放）
-    font_scale = 0.8 * scale
+    # 字体大小（随缩放）：REF_SHORT_EDGE 短边 1080 下为 24px
+    font_size = int(24 * scale)
     font_thickness = max(1, int(2 * scale))
-    font_size = int(font_scale * 30)
     text_margin = max(1, int(10 * scale))
 
     # 计算文本宽度高度，使文字右对齐
@@ -478,19 +489,19 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     # 绘制距离、爬升和用时（带白色边框）
     _put_text_with_border(
         info3_watermark, info3_str, (info3_x, info3_y),
-        cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 0, 200), (255, 255, 255, 255), font_thickness
+        cv2.FONT_HERSHEY_SIMPLEX, font_size, (0, 0, 0, 200), (255, 255, 255, 255), font_thickness
     )
 
     # 绘制海拔、配速、坡度和心率（带白色边框）
     _put_text_with_border(
         info2_watermark, info2_str, (info2_x, info2_y),
-        cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 0, 200), (255, 255, 255, 255), font_thickness
+        cv2.FONT_HERSHEY_SIMPLEX, font_size, (0, 0, 0, 200), (255, 255, 255, 255), font_thickness
     )
 
     # 绘制经纬度和时间（带白色边框）
     _put_text_with_border(
         info1_watermark, info1_str, (info1_x, info1_y),
-        cv2.FONT_HERSHEY_SIMPLEX, font_scale, (0, 0, 0, 255), (255, 255, 255, 255), font_thickness
+        cv2.FONT_HERSHEY_SIMPLEX, font_size, (0, 0, 0, 255), (255, 255, 255, 255), font_thickness
     )
 
     # 将轨迹水印叠加到帧上
