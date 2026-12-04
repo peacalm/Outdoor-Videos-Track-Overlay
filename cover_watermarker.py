@@ -46,7 +46,7 @@ IMAGE_EXTS = ('.jpg', '.jpeg', '.png')
 # ---------------- 封面排版参数（可自行调节） ----------------
 TRACK_SIZE_RATIO = 0.6        # 轨迹区域边长 / 素材短边
 TITLE_MAX_WIDTH_RATIO = 0.8   # 标题最大宽度 / 素材宽度
-TITLE_MAX_FONT_PX = 160       # 标题最大字号（REF_SHORT_EDGE 短边下的像素值）
+TITLE_MAX_FONT_PX = 150       # 标题最大字号（REF_SHORT_EDGE 短边下的像素值）
 TITLE_MIN_FONT_PX = 40        # 标题最小字号（REF_SHORT_EDGE 短边下的像素值）
 SUMMARY_MAX_WIDTH_RATIO = 0.9  # 运动数据行最大宽度 / 素材宽度
 SUMMARY_FONT_PX = 36          # 运动数据行字号（REF_SHORT_EDGE 短边下的像素值）
@@ -126,8 +126,8 @@ def _draw_track_shape(frame, track_data, track_x, track_y, track_size, scale):
     layer = np.zeros((track_size, track_size, 4), dtype=np.uint8)
 
     # 轨迹线条粗细：白色描边 + 绿色主体
-    thick_white = max(2, int(8 * scale))
-    thick_color = max(1, int(4 * scale))
+    thick_white = max(2, int(12 * scale))
+    thick_color = max(1, int(6 * scale))
 
     # 先画白色描边，再画绿色轨迹，与视频水印风格保持一致
     for line_thick, color in ((thick_white, (255, 255, 255, 255)),
