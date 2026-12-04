@@ -46,6 +46,10 @@ DEFAULT_CHINESE_FONT_PATH = "/System/Library/Fonts/STHeiti Medium.ttc"
 # 图片文件扩展名（含动图 GIF）
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.gif')
 
+# 水印尺寸以短边 1080 为基准，其它分辨率按 素材短边/1080 等比缩放，
+# 使不同分辨率/长宽比（尤其高分辨率图片）的水印相对大小保持一致。
+REF_SHORT_EDGE = 1080
+
 
 # 找到与给定视频时间最接近的轨迹点索引
 def find_closest_track_point_index(video_time, track_times):
@@ -279,9 +283,7 @@ def _draw_watermark_on_frame(frame, track_data, current_time, match_idx, base_po
     """
     height, width = frame.shape[:2]
 
-    # 以当前视频（1920x1080，短边 1080）下的水印尺寸为基准，按素材短边等比缩放，
-    # 使不同分辨率/长宽比（尤其高分辨率图片）的水印相对大小与视频保持一致。
-    REF_SHORT_EDGE = 1080
+    # 按素材短边相对 REF_SHORT_EDGE 等比缩放水印尺寸
     scale = min(width, height) / REF_SHORT_EDGE
 
     points = track_data["points"]
