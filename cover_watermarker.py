@@ -25,6 +25,7 @@ import subprocess
 
 import cv2
 import numpy as np
+from PIL import ImageColor
 
 from motion_photo_to_video import extract_motion_photo_video, is_motion_photo
 from track_parser import parse_track_file
@@ -46,12 +47,47 @@ IMAGE_EXTS = ('.jpg', '.jpeg', '.png')
 
 # ---------------- 封面排版参数（可自行调节） ----------------
 TRACK_SIZE_RATIO = 0.6        # 轨迹区域边长 / 素材短边
+TRACK_LINE_WIDTH_PX = 6       # 轨迹主线宽度（REF_SHORT_EDGE 短边下的像素值）
+TRACK_BORDER_WIDTH_PX = 12    # 轨迹描边宽度（REF_SHORT_EDGE 短边下的像素值）
 TITLE_MAX_WIDTH_RATIO = 0.8   # 标题最大宽度 / 素材宽度
 TITLE_MAX_FONT_PX = 150       # 标题最大字号（REF_SHORT_EDGE 短边下的像素值）
 TITLE_MIN_FONT_PX = 40        # 标题最小字号（REF_SHORT_EDGE 短边下的像素值）
+TITLE_FONT_THICKNESS_PX = 9   # 标题文字描边粗细（REF_SHORT_EDGE 短边下的像素值）
 SUMMARY_MAX_WIDTH_RATIO = 0.9  # 运动数据行最大宽度 / 素材宽度
 SUMMARY_FONT_PX = 36          # 运动数据行字号（REF_SHORT_EDGE 短边下的像素值）
 SUMMARY_MIN_FONT_PX = 9       # 运动数据行最小字号（REF_SHORT_EDGE 短边下的像素值）
+SUMMARY_FONT_THICKNESS_PX = 4  # 运动数据行文字描边粗细（REF_SHORT_EDGE 短边下的像素值）
+
+# ---------------- 文字颜色参数（可自行调节） ----------------
+# 支持颜色名（如 'black' / 'red' / 'white'）、十六进制（如 '#ff0000'）、
+# 'rgb(255, 0, 0)' 等 Pillow 支持的写法，也可直接写 (R, G, B, A) 四元组
+# print(ImageColor.colormap.keys())  # 可查看所有支持的颜色名
+# 标题颜色
+TITLE_TEXT_COLOR = 'white'        # 标题字体颜色
+TITLE_BORDER_COLOR = 'red'      # 标题字体边框颜色
+# 运动数据行颜色
+SUMMARY_TEXT_COLOR = 'black'      # 数据行字体颜色
+SUMMARY_BORDER_COLOR = 'white'    # 数据行字体边框颜色
+# 轨迹颜色
+TRACK_LINE_COLOR = 'lime'         # 轨迹主线颜色
+TRACK_BORDER_COLOR = 'white'      # 轨迹描边颜色
+
+
+def _to_rgba(color):
+    """把颜色统一转换为 _put_text_with_border 需要的 RGBA 四元组。
+
+    字符串交给 Pillow 解析，支持常见颜色名（如 'red'）、'#RRGGBB'、
+    'rgb(255, 0, 0)' 等；传入元组时视为已经是 (R, G, B, A)。
+    """
+    if isinstance(color, str):
+        return ImageColor.getcolor(color, 'RGBA')
+    return tuple(color)
+
+
+def _to_bgra(color):
+    """把颜色转换为 OpenCV 绘制需要的 BGRA 四元组。"""
+    r, g, b, a = _to_rgba(color)
+    return (b, g, r, a)
 
 
 def _summary_lines(summary):
@@ -126,13 +162,15 @@ def _draw_track_shape(frame, track_data, track_x, track_y, track_size, scale):
     padding = max(2, int(20 * scale))
     layer = np.zeros((track_size, track_size, 4), dtype=np.uint8)
 
-    # 轨迹线条粗细：白色描边 + 绿色主体
-    thick_white = max(2, int(12 * scale))
-    thick_color = max(1, int(6 * scale))
+    # 轨迹线条粗细与颜色，见模块顶部 TRACK_*_WIDTH_PX / TRACK_*_COLOR
+    thick_border = max(2, int(TRACK_BORDER_WIDTH_PX * scale))
+    thick_line = max(1, int(TRACK_LINE_WIDTH_PX * scale))
+    track_line_color = _to_bgra(TRACK_LINE_COLOR)
+    track_border_color = _to_bgra(TRACK_BORDER_COLOR)
 
-    # 先画白色描边，再画绿色轨迹，与视频水印风格保持一致
-    for line_thick, color in ((thick_white, (255, 255, 255, 255)),
-                              (thick_color, (0, 255, 0, 255))):
+    # 先画描边，再画主体轨迹，与视频水印风格保持一致
+    for line_thick, color in ((thick_border, track_border_color),
+                              (thick_line, track_line_color)):
         for i in range(len(track_points) - 1):
             x1, y1 = map_coordinate(
                 track_points[i][0], track_points[i][1],
@@ -172,10 +210,15 @@ def draw_cover(frame, track_data, title=None):
     title_gap = int(45 * scale)
     # 多行文字之间的行间距
     line_gap = int(14 * scale)
-    # 数据行文字描边（白色边框）的粗细
-    font_thickness = max(1, int(3 * scale))
-    # 标题文字描边（白色边框）的粗细
-    title_font_thickness = max(1, int(6 * scale))
+    # 数据行文字描边（白色边框）的粗细，见模块顶部 SUMMARY_FONT_THICKNESS_PX
+    font_thickness = max(1, int(SUMMARY_FONT_THICKNESS_PX * scale))
+    # 标题文字描边（白色边框）的粗细，见模块顶部 TITLE_FONT_THICKNESS_PX
+    title_font_thickness = max(1, int(TITLE_FONT_THICKNESS_PX * scale))
+
+    title_text_color = _to_rgba(TITLE_TEXT_COLOR)
+    title_border_color = _to_rgba(TITLE_BORDER_COLOR)
+    summary_text_color = _to_rgba(SUMMARY_TEXT_COLOR)
+    summary_border_color = _to_rgba(SUMMARY_BORDER_COLOR)
 
     lines = _summary_lines(track_data["summary"])
     # 数据行字号自适应：上限 SUMMARY_FONT_PX、下限 SUMMARY_MIN_FONT_PX，
@@ -222,7 +265,7 @@ def draw_cover(frame, track_data, title=None):
         _put_text_with_border(
             bgra, text, (text_x, text_y + text_h),
             cv2.FONT_HERSHEY_SIMPLEX, title_font_size,
-            (0, 0, 0, 255), (255, 255, 255, 255), title_font_thickness
+            title_text_color, title_border_color, title_font_thickness
         )
         text_y += text_h
     if title_lines:
@@ -232,7 +275,7 @@ def draw_cover(frame, track_data, title=None):
         _put_text_with_border(
             bgra, text, (text_x, text_y + text_h),
             cv2.FONT_HERSHEY_SIMPLEX, font_size,
-            (0, 0, 0, 255), (255, 255, 255, 255), font_thickness
+            summary_text_color, summary_border_color, font_thickness
         )
         text_y += text_h + line_gap
     frame[:] = bgra[:, :, :3]
