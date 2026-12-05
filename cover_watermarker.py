@@ -26,6 +26,7 @@ import subprocess
 import cv2
 import numpy as np
 
+from motion_photo_to_video import extract_motion_photo_video, is_motion_photo
 from track_parser import parse_track_file
 from video_watermarker import (
     CHINESE_FONT_PATH,
@@ -326,6 +327,11 @@ def main():
         help="可选的封面大标题，支持多行：用空格分隔多个参数，每个参数为一行；"
              "单个参数内也可用换行符分行，例如--title $'2026 北京赏秋徒步\n香山银杏大道'",
     )
+    parser.add_argument(
+        "--motion-photo-to-video", action=argparse.BooleanOptionalAction, default=True,
+        help="动态照片（如小米 MVIMG_xxx.jpg）是否转成视频并添加水印，默认: 开启；"
+             "使用 --no-motion-photo-to-video 关闭，关闭时按静态图片处理",
+    )
     args = parser.parse_args()
 
     if not os.path.isdir(args.input_dir):
@@ -356,11 +362,27 @@ def main():
             continue
 
         base = os.path.splitext(f)[0]
-        output_path = os.path.join(args.output_dir, "cover_" + base  + ext)
+        motion_photo_to_video = (
+            ext in IMAGE_EXTS
+            and args.motion_photo_to_video
+            and is_motion_photo(input_path)
+        )
+        # 动态照片转成视频后以 mp4 输出
+        output_ext = '.mp4' if motion_photo_to_video else ext
+        output_path = os.path.join(args.output_dir, "cover_" + base + output_ext)
         print(f"生成封面: {f} -> {os.path.basename(output_path)}")
         try:
             if ext in VIDEO_EXTS:
                 add_cover_to_video(input_path, output_path, track_data, args.title)
+            elif motion_photo_to_video:
+                tmp_video = output_path + ".motion.mp4"
+                if not extract_motion_photo_video(input_path, tmp_video):
+                    raise RuntimeError("提取动态照片内嵌视频失败")
+                try:
+                    add_cover_to_video(tmp_video, output_path, track_data, args.title)
+                finally:
+                    if os.path.exists(tmp_video):
+                        os.remove(tmp_video)
             else:
                 if not add_cover_to_image(input_path, output_path, track_data, args.title):
                     raise RuntimeError("图片写入失败")
