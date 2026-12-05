@@ -159,7 +159,7 @@ def _draw_track_shape(frame, track_data, track_x, track_y, track_size, scale):
         return
 
     # 轨迹距离绘图区域边界的内边距
-    padding = max(2, int(20 * scale))
+    padding = max(2, int(10 * scale))
     layer = np.zeros((track_size, track_size, 4), dtype=np.uint8)
 
     # 轨迹线条粗细与颜色，见模块顶部 TRACK_*_WIDTH_PX / TRACK_*_COLOR
@@ -205,9 +205,9 @@ def draw_cover(frame, track_data, title=None):
     # 轨迹形状区域的边长占素材短边的比例，见模块顶部 TRACK_SIZE_RATIO
     track_size = int(short * TRACK_SIZE_RATIO)
     # 轨迹与下方内容之间的垂直间距
-    gap = int(30 * scale)
+    gap = int(10 * scale)
     # 标题与轨迹形状、数据行之间的间距（仅在传入标题时生效）
-    title_gap = int(45 * scale)
+    title_gap = int(100 * scale)
     # 多行文字之间的行间距
     line_gap = int(14 * scale)
     # 数据行文字描边（白色边框）的粗细，见模块顶部 SUMMARY_FONT_THICKNESS_PX
